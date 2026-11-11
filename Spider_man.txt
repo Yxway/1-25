@@ -1,0 +1,732 @@
+import random
+
+# --------------------------------------------------
+# 1. ДАННЫЕ ИГРЫ
+# --------------------------------------------------
+
+items_db = {
+    "веб-шутер": {
+        "desc": "Основное оружие Человека-паука.",
+        "damage": 15
+    },
+    "картридж": {
+        "desc": "Картридж с данными из лаборатории.",
+        "damage": 0
+    },
+    "трекер": {
+        "desc": "Помогает определить местоположение врагов.",
+        "damage": 0
+    },
+    "ключ-карта": {
+        "desc": "Открывает защищённые помещения.",
+        "damage": 0
+    },
+    "фото": {
+        "desc": "Фотография улик для репортёра.",
+        "damage": 0
+    },
+    "электро-ловушка": {
+        "desc": "Эффективна против дронов.",
+        "damage": 40
+    },
+    "аптечка": {
+        "desc": "Восстанавливает 30 здоровья.",
+        "heal": 30
+    },
+    "паутина-граната": {
+        "desc": "Мощная граната из паутины.",
+        "damage": 50
+    }
+}
+
+enemy_weaknesses = {
+    "дрон": "электро-ловушка",
+    "носорог": "веб-шутер",
+    "мистерио": "трекер",
+    "стервятник": "паутина-граната"
+}
+
+player_inventory = ["веб-шутер"]
+
+quest_log = []
+
+visited_locations = set()
+defeated_enemies = set()
+found_clues = set()
+
+enemies_on_roof = ["дрон", "дрон", "носорог"]
+
+required_lab_items = {
+    "картридж",
+    "трекер",
+    "ключ-карта",
+    "фото",
+    "электро-ловушка"
+}
+
+spider_stats = (100, 100, 15, 70)
+# HP, максимальное HP, урон паутиной, шанс уклонения
+
+locations = {
+    "лаборатория": "Заброшенная научная лаборатория",
+    "крыши": "Крыши Нью-Йорка",
+    "склад": "Склад Мистерио",
+    "финал": "Последняя битва"
+}
+
+DIFFICULTY = ("легко", "нормально", "сложно")
+
+difficulty = "нормально"
+game_over = False
+player_hp = spider_stats[0]
+
+
+# --------------------------------------------------
+# 2. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+# --------------------------------------------------
+def print_slowly(text):
+    print(text)
+
+
+def show_status():
+    print("\n" + "=" * 40)
+    print("СТАТУС ПИТЕРА")
+    print("=" * 40)
+
+    print(f"❤️ Здоровье: {player_hp}/{spider_stats[1]}")
+    print(f"📍 Место: {current_location}")
+
+    print("\n🎒 Инвентарь:")
+    if player_inventory:
+        for item in player_inventory:
+            print(f"  - {item}")
+    else:
+        print("  Пусто")
+
+    print("\nНайденные улики:")
+    if found_clues:
+        for clue in found_clues:
+            print(f"  - {clue}")
+    else:
+        print("  Улик пока нет")
+
+    print("\nЗадания:")
+    if quest_log:
+        for quest in quest_log:
+            print(f"  - {quest}")
+    else:
+        print("  Заданий пока нет")
+
+    print("=" * 40)
+
+
+def add_quest(quest):
+    if quest not in quest_log:
+        quest_log.append(quest)
+        print(f"\n✅ Задание добавлено: {quest}")
+
+
+def complete_quest(quest):
+    if quest in quest_log:
+        quest_log.remove(quest)
+
+    print(f"\n✅ Задание выполнено: {quest}")
+
+
+def check_inventory(item):
+    return item in player_inventory
+
+
+def add_item(item):
+    if item not in player_inventory:
+        player_inventory.append(item)
+        print(f"\n🎒 Получен предмет: {item}")
+    else:
+        print(f"\nУ тебя уже есть предмет: {item}")
+
+
+def take_damage(damage):
+    global player_hp, game_over
+
+    player_hp -= damage
+
+    if player_hp < 0:
+        player_hp = 0
+
+    print(f"\nТы получил {damage} урона!")
+    print(f"❤️ Осталось здоровья: {player_hp}")
+
+    if player_hp <= 0:
+        game_over = True
+        print("\n💀 Питер больше не может продолжать бой.")
+
+
+def heal(amount):
+    global player_hp
+
+    player_hp += amount
+
+    if player_hp > spider_stats[1]:
+        player_hp = spider_stats[1]
+
+    print("\n💚 Здоровье восстановлено!")
+    print(f"❤️ Теперь здоровья: {player_hp}")
+
+
+def use_item(item):
+    if item not in player_inventory:
+        print("\nТакого предмета нет в инвентаре!")
+        return False
+
+    if item == "аптечка":
+        heal(items_db[item]["heal"])
+        player_inventory.remove(item)
+        return True
+
+    return True
+
+
+def moral_choice():
+    print("\nПеред тобой оказывается человек, которому нужна помощь.")
+    print("[1] Помочь ему")
+    print("[2] Продолжить погоню за злодеем")
+
+    choice = input("Выбор: ")
+
+    if choice == "1":
+        print("\nПитер помогает человеку.")
+        print("Ты поступил правильно, но потерял немного времени.")
+        return True
+
+    elif choice == "2":
+        print("\nПитер продолжает погоню.")
+        print("Злодей не успевает скрыться.")
+        return False
+
+    else:
+        print("Неверный выбор. Питер решает помочь человеку.")
+        return True
+
+
+# --------------------------------------------------
+# 3. ПРОЛОГ
+# --------------------------------------------------
+
+def prologue():
+    global difficulty
+
+    print("\n" + "=" * 45)
+    print("🕷️ ЧЕЛОВЕК-ПАУК: НОВАЯ СМЕНА")
+    print("=" * 45)
+
+    print("\nНью-Йорк снова оказался в опасности.")
+    print("Питер Паркер получает сообщение о подозрительной лаборатории.")
+
+    print("\nВыбери сложность:")
+    print("[1] Легко")
+    print("[2] Нормально")
+    print("[3] Сложно")
+
+    choice = input("Выбор: ")
+
+    if choice == "1":
+        difficulty = "легко"
+    elif choice == "3":
+        difficulty = "сложно"
+    else:
+        difficulty = "нормально"
+
+    print(f"\nВыбрана сложность: {difficulty}")
+
+    add_quest("Обыскать лабораторию")
+
+
+# --------------------------------------------------
+# 4. УРОВЕНЬ 1 — ЛАБОРАТОРИЯ
+# --------------------------------------------------
+
+def level_1():
+    global current_location
+
+    current_location = locations["лаборатория"]
+
+    print("\n" + "=" * 45)
+    print("УРОВЕНЬ 1. ЗАБРОШЕННАЯ ЛАБОРАТОРИЯ")
+    print("=" * 45)
+
+    print("\nПитер входит в заброшенную лабораторию.")
+    print("Внутри остались документы, оборудование и странные следы.")
+    print("Кажется, учёные покинули помещение в большой спешке.")
+
+    while len(visited_locations) < 5:
+
+        print("\nИсследуем лабораторию:")
+
+        print("[1] Стол учёного")
+        print("[2] Сейф")
+        print("[3] Вентиляция")
+        print("[4] Терминал")
+        print("[5] Следы на полу")
+
+        print(f"\nИсследовано: {len(visited_locations)}/5")
+
+        choice = input("Выбор: ")
+
+        if choice not in ("1", "2", "3", "4", "5"):
+            print("\nВыбери число от 1 до 5.")
+            continue
+
+        if choice in visited_locations:
+            print("\nТы уже исследовал это место!")
+            continue
+
+        visited_locations.add(choice)
+
+        # ------------------------------
+        # 1. СТОЛ УЧЁНОГО
+        # ------------------------------
+
+        if choice == "1":
+            print("\nПитер подходит к рабочему столу.")
+            print("На нём разбросаны бумаги, чертежи и лабораторные записи.")
+            print("Среди документов он замечает небольшой картридж.")
+            print("Питер забирает его, чтобы позже изучить содержимое.")
+
+            add_item("картридж")
+            found_clues.add("Записи учёного")
+
+        # ------------------------------
+        # 2. СЕЙФ
+        # ------------------------------
+
+        elif choice == "2":
+            print("\nВ углу лаборатории стоит металлический сейф.")
+            print("Питер замечает, что рядом с ним валяется смятая бумага.")
+            print("Он поднимает её и осторожно разворачивает.")
+
+            print("\nНа записке написано:")
+            print('"Для доступа к архиву используй три числа,')
+            print('которые никогда не меняются в документах лаборатории."')
+
+            print("\nПитер переворачивает записку.")
+            print("На обратной стороне отдельно написаны цифры: 1, 9 и 2.")
+            print("Похоже, это может быть пароль от сейфа.")
+
+            code = input("\nПитер вводит код сейфа: ")
+
+            while code != "192":
+                print("\nСейф не открывается.")
+                print("Питер ещё раз смотрит на найденную записку.")
+                code = input("Попробовать снова: ")
+
+            print("\nРаздаётся щелчок. Сейф открыт!")
+            print("Внутри лежит устройство для отслеживания противников.")
+
+            add_item("трекер")
+            found_clues.add("Данные из сейфа")
+
+        # ------------------------------
+        # 3. ВЕНТИЛЯЦИЯ
+        # ------------------------------
+
+        elif choice == "3":
+            print("\nПитер замечает, что вентиляционная решётка "
+                  "слегка отходит от стены.")
+
+            print("Он снимает её и заглядывает внутрь.")
+            print("В глубине вентиляции что-то блестит.")
+            print("Питер достаёт оттуда ключ-карту.")
+
+            add_item("ключ-карта")
+            found_clues.add("Ключ-карта из вентиляции")
+
+        # ------------------------------
+        # 4. ТЕРМИНАЛ
+        # ------------------------------
+
+        elif choice == "4":
+            print("\nПитер подходит к старому компьютерному терминалу.")
+            print("Экран несколько раз мигает, после чего появляется окно авторизации.")
+
+            print("\nНа столе рядом с клавиатурой лежит блокнот учёного.")
+            print("Питер открывает последнюю страницу и обнаруживает запись:")
+
+            print('\n"Пароль от главной системы: 735.')
+            print('Не забыть сменить его после эксперимента."')
+
+            print("\nПитер внимательно изучает запись.")
+            print("Похоже, учёный так и не успел сменить пароль.")
+
+            code = input("\nПитер вводит пароль: ")
+
+            while code != "735":
+                print("\nТерминал отклоняет пароль.")
+                print("Питер снова сверяется с блокнотом.")
+                code = input("Попробовать ещё раз: ")
+
+            print("\n✅ Доступ получен!")
+            print("На экране отображается информация о складе.")
+            print("Питер обнаруживает координаты и сведения о противниках.")
+
+            found_clues.add("Координаты склада")
+            found_clues.add("Информация о противниках")
+
+        # ------------------------------
+        # 5. СЛЕДЫ НА ПОЛУ
+        # ------------------------------
+
+        elif choice == "5":
+            print("\nПитер замечает странные следы на полу.")
+            print("Они ведут к небольшому металлическому шкафчику.")
+            print("Рядом лежат фотоаппарат и устройство с электрическим зарядом.")
+
+            print("\nПитер фотографирует следы и забирает найденные устройства.")
+
+            add_item("фото")
+            add_item("электро-ловушка")
+
+            found_clues.add("Следы неизвестного устройства")
+
+        print("\n" + "-" * 40)
+
+        if len(visited_locations) < 5:
+            print("Лаборатория ещё не полностью исследована.")
+            print("Осмотри остальные места!")
+
+    print("\n" + "=" * 45)
+    print("✅ ВСЕ ПЯТЬ МЕСТ ИССЛЕДОВАНЫ!")
+    print("=" * 45)
+
+    complete_quest("Обыскать лабораторию")
+
+    print("\nПитер собрал все необходимые улики.")
+    print("Теперь можно отправляться на крыши Нью-Йорка!")
+
+
+# --------------------------------------------------
+# 5. УРОВЕНЬ 2 — КРЫШИ
+# --------------------------------------------------
+
+def level_2():
+    global current_location
+
+    current_location = locations["крыши"]
+
+    print("\n" + "=" * 45)
+    print("УРОВЕНЬ 2. КРЫШИ НЬЮ-ЙОРКА")
+    print("=" * 45)
+
+    print("\nПитер замечает движение на соседней крыше.")
+    print("На него нападают два дрона и Носорог!")
+
+    active = enemies_on_roof.copy()
+    turn = 1
+
+    while active and not game_over:
+
+        print(f"\nХод {turn}. Враги: {active}")
+
+        print("\nДействия:")
+        print("[1] Атаковать")
+        print("[2] Использовать предмет")
+        print("[3] Уклониться")
+        print("[4] Осмотреть врага")
+        print("[5] Статус")
+
+        choice = input("Выбор: ")
+
+        if choice == "1":
+            target = random.choice(active)
+
+            if random.random() < 0.5:
+                print(f"\nТы попал по врагу: {target}!")
+                active.remove(target)
+                defeated_enemies.add(target)
+            else:
+                print("\nАтака не попала!")
+
+        elif choice == "2":
+            print("\n🎒 Твой инвентарь:")
+
+            for item in player_inventory:
+                print(f"- {item}")
+
+            item = input("Предмет: ").lower()
+
+            if item not in player_inventory:
+                print("\nТакого предмета нет!")
+            else:
+                target = None
+
+                for enemy in active:
+                    if enemy_weaknesses.get(enemy) == item:
+                        target = enemy
+                        break
+
+                if target:
+                    print(f"\n{item} эффективно против {target}!")
+                    print(f"{target} повержен!")
+
+                    active.remove(target)
+                    defeated_enemies.add(target)
+
+                    if item in ("электро-ловушка", "паутина-граната"):
+                        player_inventory.remove(item)
+
+                elif item == "аптечка":
+                    use_item(item)
+
+                else:
+                    print("\nПротив этих врагов предмет не работает.")
+
+        elif choice == "3":
+            print("\nПитер пытается уклониться.")
+
+            if random.randint(1, 100) <= spider_stats[3]:
+                print("✅ Удалось уклониться!")
+                turn += 1
+                continue
+            else:
+                print("Уклонение не удалось!")
+
+        elif choice == "4":
+            if active:
+                print("\nВраги и их слабости:")
+
+                for enemy in active:
+                    print(f"{enemy} — слабость: {enemy_weaknesses[enemy]}")
+            else:
+                print("\nВрагов больше нет!")
+
+        elif choice == "5":
+            show_status()
+            turn += 1
+            continue
+
+        else:
+            print("\nНеверный выбор!")
+            continue
+
+        if active:
+            if difficulty == "легко":
+                damage = random.randint(5, 10)
+            elif difficulty == "сложно":
+                damage = random.randint(15, 25)
+            else:
+                damage = random.randint(10, 20)
+
+            take_damage(damage)
+
+        turn += 1
+
+    if not game_over:
+        print("\nВсе враги на крышах побеждены!")
+        add_quest("Найти склад Мистерио")
+
+
+# --------------------------------------------------
+# 6. УРОВЕНЬ 3 — СКЛАД МИСТЕРИО
+# --------------------------------------------------
+
+def level_3():
+    global current_location
+
+    current_location = locations["склад"]
+
+    if game_over:
+        return
+
+    print("\n" + "=" * 45)
+    print("УРОВЕНЬ 3. СКЛАД МИСТЕРИО")
+    print("=" * 45)
+
+    print("\nПитер находит склад, где скрывается Мистерио.")
+    print("Внутри несколько дверей.")
+
+    print("\nКуда пойти?")
+    print("[1] Север")
+    print("[2] Юг")
+    print("[3] Восток")
+    print("[4] Запад")
+
+    direction = input("Выбор: ")
+
+    if check_inventory("трекер"):
+        print("\n📡 Трекер показывает правильное направление: Запад.")
+    else:
+        print("\nПитер осматривает склад самостоятельно.")
+
+    while direction != "4":
+        print("\nЭто неправильное направление!")
+        direction = input("Попробуй ещё раз: ")
+
+    print("\n✅ Ты нашёл нужное помещение!")
+
+    print("\nПеред Питером оказывается массивная металлическая дверь.")
+    print("Рядом с панелью ввода видна небольшая надпись.")
+    print("Краска на стене почти стёрлась, но цифры всё ещё различимы.")
+
+    print("\nПитер внимательно осматривает стену.")
+    print("На ней кто-то оставил надпись: 735.")
+    print("Похоже, это код от двери.")
+
+    code = input("\nПитер вводит код двери: ")
+
+    while code != "735":
+        print("\nДверь остаётся закрытой.")
+        print("Питер снова осматривает надпись на стене.")
+        code = input("Попробуй ещё раз: ")
+
+    print("\nДверь открывается!")
+
+    print("\nМистерио замечает Питера и пытается сбежать.")
+
+    if random.random() < 0.7:
+        print("\nПитер успевает перехватить его!")
+    else:
+        print("\nМистерио скрывается, но оставляет свои устройства.")
+
+    defeated_enemies.add("мистерио")
+
+    print("\n🎁 После осмотра склада ты находишь:")
+    add_item("паутина-граната")
+
+    if random.random() < 0.7:
+        add_item("аптечка")
+
+    complete_quest("Найти склад Мистерио")
+    add_quest("Остановить Стервятника")
+
+
+# --------------------------------------------------
+# 7. УРОВЕНЬ 4 — СТЕРВЯТНИК
+# --------------------------------------------------
+
+def level_4():
+    global current_location
+
+    current_location = locations["финал"]
+
+    if game_over:
+        return
+
+    print("\n" + "=" * 45)
+    print("УРОВЕНЬ 4. ФИНАЛЬНАЯ БИТВА")
+    print("=" * 45)
+
+    print("\nПитер встречает Стервятника.")
+    print("Начинается последняя битва!")
+
+    help_person = moral_choice()
+
+    if help_person:
+        boss_hp = 100
+    else:
+        boss_hp = 120
+
+    if difficulty == "легко":
+        boss_hp -= 20
+    elif difficulty == "сложно":
+        boss_hp += 30
+
+    print(f"\n❤️ Здоровье Стервятника: {boss_hp}")
+
+    turn = 1
+
+    while boss_hp > 0 and player_hp > 0:
+
+        print(f"\nХод {turn}")
+        print(f"❤️ Твоё здоровье: {player_hp}")
+        print(f"Здоровье босса: {boss_hp}")
+
+        print("\nДействия:")
+        print("[1] Атаковать паутиной")
+        print("[2] Использовать предмет")
+        print("[3] Уклониться")
+        print("[4] Посмотреть статус")
+
+        choice = input("Выбор: ")
+
+        if choice == "1":
+            damage = spider_stats[2]
+            boss_hp -= damage
+
+            print(f"\nТы нанёс {damage} урона!")
+
+        elif choice == "2":
+            print("\n🎒 Инвентарь:")
+
+            for item in player_inventory:
+                print(f"- {item}")
+
+            item = input("Предмет: ").lower()
+
+            if item not in player_inventory:
+                print("\nТакого предмета нет!")
+            elif item == "паутина-граната":
+                damage = items_db[item]["damage"]
+                boss_hp -= damage
+
+                player_inventory.remove(item)
+
+                print(f"\nГраната нанесла {damage} урона!")
+            elif item == "аптечка":
+                use_item(item)
+            else:
+                print("\nЭтот предмет не поможет в битве!")
+
+        elif choice == "3":
+            print("\nПитер готовится уклониться.")
+
+            if random.randint(1, 100) <= spider_stats[3]:
+                print("✅ Удалось уклониться от атаки!")
+                turn += 1
+                continue
+            else:
+                print("Уклониться не получилось!")
+
+        elif choice == "4":
+            show_status()
+            continue
+
+        else:
+            print("\nНеверный выбор!")
+            continue
+
+        if boss_hp <= 0:
+            break
+
+        if difficulty == "легко":
+            damage = random.randint(5, 10)
+        elif difficulty == "сложно":
+            damage = random.randint(15, 25)
+        else:
+            damage = random.randint(10, 20)
+
+        take_damage(damage)
+
+        turn += 1
+
+        if game_over:
+            break
+
+    if boss_hp <= 0 and not game_over:
+        print("\nСТЕРВЯТНИК ПОБЕЖДЁН!")
+        defeated_enemies.add("стервятник")
+        complete_quest("Остановить Стервятника")
+
+
+# --------------------------------------------------
+# 8. ФИНАЛЬНАЯ СТАТИСТИКА
+# --------------------------------------------------
+
+def final_statistics():
+    print("\n" + "=" * 45)
+    print("ФИНАЛЬНАЯ СТАТИСТИКА")
+    print("=" * 45)
+
+    print(f"\n❤️ Осталось здоровья: {player_hp}/{spider_stats[1]}")
+    print(f"🎒 Предметов в инвентаре: {len(player_inventory)}")
+
+    print("\n📍 Исследованные места:")
+    print(f"{len(visited_locations)}")
