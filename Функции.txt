@@ -1,0 +1,70 @@
+def say_hello():
+    print("Привет, мир!")
+say_hello()
+say_hello()
+
+def greet(name):
+    print(f"Привет, {name}!")
+greet("Анна")
+greet("Олег")
+
+def add(a, b):
+    return a + b
+result = add(3, 5)
+print(f"Результат сложения: {result}")  
+
+def greet(name="Гость"):
+    print(f"Привет, {name}!")
+greet("Анна")
+greet()
+
+def subtract(a, b):
+    return a - b
+print("Позиционные:", subtract(10, 3))  
+print("Именованные:", subtract(a=10, b=3))  
+print("В другом порядке:", subtract(b=3, a=10)) 
+
+def introduce(name, city="Москва"):
+    return f"Меня зовут {name}, я из {city}"
+print(introduce("Анна")) 
+print(introduce("Олег", "Санкт-Петербург"))
+
+
+def multiply(*args):
+    if not args:
+        return 1
+    result = 1
+    for num in args:
+        result *= num
+    return result
+print("Произведение 2, 3, 4:", multiply(2, 3, 4)) 
+print("Пустой вызов:", multiply()) 
+
+
+def display_info(**kwargs):
+    for key, value in kwargs.items():
+        print(f"{key}: {value}")
+display_info(Имя="Анна", Возраст=25, Город="Москва")                
+
+
+def order(item, quantity=1, *args):
+    result = f"Товар: {item}, Количество: {quantity}"
+    if args:
+        additions = ", ".join(args) 
+        result += f". Дополнения: {additions}"  
+    return result
+print(order("Пицца"))
+print(order("Кофе", 2, "Молоко", "Сахар", "Корица"))
+
+
+def profile(name, age=18, **kwargs):
+    info = [f"Имя: {name}", f"Возраст: {age}"]
+    for key, value in kwargs.items():
+        info.append(f"{key} - {value}")  
+    return info
+user_info = profile("Анна", 22, город="Москва", профессия="Программист")
+for line in user_info:
+    print(line)
+print("\nВторой пользователь:")
+for line in profile("Олег", страна="Россия"):
+    print(line)
